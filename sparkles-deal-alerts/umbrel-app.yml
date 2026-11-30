@@ -5,7 +5,7 @@ environment:
     services:
       - alerts
     default: ""
-    note: Token of the Telegram bot that sends you the alerts, from @BotFather. Send /start to the bot afterwards; it then lists its commands for keywords, discount and threshold.
+    note: Token of the Telegram bot that sends you the alerts, from @BotFather. Send /start to the bot afterwards; it then lists its commands for keywords and discount.
   - name: CHAT_ID
     services:
       - alerts
@@ -36,19 +36,9 @@ environment:
       - alerts
     default: ""
     note: Comma-separated groups to watch. Each can be a group link (t.me or web.telegram.org), an @username, a chat ID, or part of the group name. Empty means every group and channel you are in.
-  - name: TG_TOPIC
-    services:
-      - alerts
-    default: ""
-    note: What counts as useful for the local jev model, as English categories with German example words in brackets, such as "power tools (Bohrhammer, Säge), ladders (Leiter)". Empty means power tools, hand tools, machines, measuring devices, ladders, work clothing, safety gear, work lights, cables and batteries, each with German examples.
-  - name: JEV_THREADS
-    services:
-      - jev
-    default: "2"
-    note: CPU threads for the local jev model. Each post takes well under a second.
 category: utilities
 name: Deal Alerts
-version: "1.0.15"
+version: "1.0.16"
 icon: https://cdn.jsdelivr.net/gh/selfhst/icons/png/telegram.png
 tagline: Telegram alerts for retoura tool deals and construction finds in tester groups
 description: >-
@@ -58,11 +48,8 @@ description: >-
   words and change the discount by messaging the bot.
 
   It also reads your Telegram product-tester groups as your own account. A
-  post that contains one of your words is forwarded. A small
-  local model (jev, about 700 MB download and 1 GB RAM, nothing leaves the
-  device) judges the other posts, and posts with something
-  useful for a construction site are forwarded with the links and a link to
-  the post. Needs an x86-64 device, such as Umbrel Home.
+  post that contains one of your words is forwarded with its links and a
+  link to the post.
 
   The app page shows the log, a button to check retoura now, and the
   one-time Telegram login.
@@ -79,4 +66,4 @@ defaultPassword: ""
 submitter: Sparkles
 submission: https://github.com/pstens/umbrel-custom-store
 releaseNotes: >-
-  Watches five more retoura categories for renovation and the building site: Zubehör, Bodenbeläge, Sanitärzubehör, Heiz- & Kühlgeräte and Stromversorgung. 1.0.14 watches retoura Staubsauger & Reinigung too, and the log lists the Telegram groups TG_GROUPS does not watch. 1.0.13: the log shows the memory of the bot and of jev every hour, so a leak would show up as a rising number. 1.0.12 watches eight retoura construction categories and judges group posts without a link too.
+  Removes the local jev model, which used up to 1.9 GB RAM and mostly forwarded non-tools. Group posts now alert only on a watched word; /threshold is gone. 1.0.15 watches five more retoura categories for renovation and the building site: Zubehör, Bodenbeläge, Sanitärzubehör, Heiz- & Kühlgeräte and Stromversorgung. 1.0.14 watches retoura Staubsauger & Reinigung too, and the log lists the Telegram groups TG_GROUPS does not watch. 1.0.13: the log shows the memory of the bot and of jev every hour, so a leak would show up as a rising number. 1.0.12 watches eight retoura construction categories and judges group posts without a link too.

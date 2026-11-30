@@ -6,60 +6,6 @@ services:
       APP_HOST: sparkles-deal-alerts_alerts_1
       APP_PORT: 8080
 
-  # Local yes/no model that judges Telegram posts (github.com/feder-cr/jev, MIT, ~1 GB RAM, CPU only).
-  jev:
-    image: docker.io/library/python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
-    platform: linux/amd64
-    restart: on-failure
-    user: "1000:1000"
-    volumes:
-      - ${APP_DATA_DIR}/data:/data
-    environment:
-      JEV_THREADS: ${JEV_THREADS:-2}
-    command:
-      - python
-      - -u
-      - -c
-      - |
-        import hashlib, os, tarfile, urllib.request, zipfile
-
-        RELEASE = "https://github.com/feder-cr/jev/releases/download/jevos-v5/"
-        FILES = {"jev-linux-x64.tar.gz": "1ce77566405514ed2f20d64f8222cf9eba9b714d332f05f6296e0cad84dd7b04",
-                 "jevos-v5-openvino-int8.zip": "0a1159c31b9c2abc484af9c866cdcfe5279fdf592b368636625c5a795f970acc"}
-        D = "/data/jev"
-        if not os.path.exists(D + "/jevos-v5.ready"):
-            os.makedirs(D, exist_ok=True)
-            for name, sha in FILES.items():
-                path = D + "/" + name
-                print("downloading " + name)
-                urllib.request.urlretrieve(RELEASE + name, path)
-                h = hashlib.sha256()
-                with open(path, "rb") as f:
-                    for chunk in iter(lambda: f.read(1 << 20), b""):
-                        h.update(chunk)
-                if h.hexdigest() != sha:
-                    raise SystemExit("checksum mismatch for " + name)
-                if name.endswith(".zip"):
-                    zipfile.ZipFile(path).extractall(D)
-                else:
-                    tarfile.open(path).extractall(D, filter="data")
-                os.remove(path)
-            open(D + "/jevos-v5.ready", "w").close()
-        # --warmup 0: by default jev precompiles 384 prompt lengths in the background, which kept its threads
-        # busy (2 full cores) while idle. Without it a new prompt length compiles on first use instead.
-        import signal, subprocess, time
-        p = subprocess.Popen([D + "/jev/jev", "serve", "--host", "0.0.0.0", "--port", "8017", "--warmup", "0",
-                              "--model-dir", D + "/model", "--threads", os.environ.get("JEV_THREADS") or "2"])
-        signal.signal(signal.SIGTERM, lambda *_: p.terminate())
-        # Hourly memory line, so a leak shows up in the log as a rising number.
-        while p.poll() is None:
-            try:
-                p.wait(3600)
-            except subprocess.TimeoutExpired:
-                rss = next((l.split()[1] for l in open("/proc/%d/status" % p.pid) if l.startswith("VmRSS")), "?")
-                print("jev memory: %d MB" % (int(rss) // 1024) if rss != "?" else "jev memory: unknown", flush=True)
-        raise SystemExit(p.returncode)
-
   alerts:
     image: docker.io/library/python:3.13-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
     restart: on-failure
@@ -75,7 +21,6 @@ services:
       TG_API_ID: ${TG_API_ID:-}
       TG_API_HASH: ${TG_API_HASH:-}
       TG_GROUPS: ${TG_GROUPS:-}
-      TG_TOPIC: ${TG_TOPIC:-}
     # The script lives here rather than in a file because umbrelOS does not
     # copy plain files into the app data directory on app updates.
     command:
@@ -103,24 +48,12 @@ services:
         EVERY = int(E("RETOURA_INTERVAL_MIN") or 30) * 60
         # Each entry: part of a group name, @username, chat ID, or a t.me / web.telegram.org link to the group.
         GROUPS = [re.split(r"[/#]", g.strip().lower())[-1].lstrip("@") for g in E("TG_GROUPS", "").split(",") if g.strip()]
-        # German example words per category: jev is trained on English and judged German posts poorly without them
-        # (37/40 right on a German test set, against 31/40 with the bare English list).
-        TOPIC = E("TG_TOPIC") or (
-            "power tools (Bohrhammer, Akkuschrauber, Säge, Schleifer), hand tools (Hammer, Zange, Schraubendreher), "
-            "machines (Kompressor, Rüttelplatte), measuring devices (Laser, Wasserwaage, Entfernungsmesser), "
-            "ladders (Leiter, Gerüst), work clothing (Arbeitshose, Arbeitsjacke, Sicherheitsschuhe), "
-            "safety gear (Arbeitshandschuhe, Schutzbrille, Gehörschutz), work lights (Baustrahler, Arbeitsleuchte), "
-            "cables (Kabeltrommel, Verlängerungskabel) or batteries for tools")
-        # Keywords, discount and threshold are set by messaging the bot and kept here.
+        # Keywords and discount are set by messaging the bot and kept here.
         STATE_FILE = "/data/state.json"
         STATE = json.load(open(STATE_FILE)) if os.path.exists(STATE_FILE) else {}
         STATE.setdefault("sent", {})
         STATE.setdefault("watch", [])
         STATE.setdefault("min_discount", 60)
-        STATE.setdefault("threshold", 0.92)
-        if STATE.get("jev_question") != 3:
-            # Version 2 moved to the tradesman question; 3 raises the threshold, because 0.8 passed coffee machines and pyjamas.
-            STATE.update(jev_question=3, threshold=0.92)
         STATE.setdefault("quiet", [22, 7])
         TZ = ZoneInfo(E("TZ") or "Europe/Berlin")
         if E("CHAT_ID"):
@@ -252,16 +185,15 @@ services:
         HELP = ("/add Bohrhammer, Makita – watch words in retoura names and group posts\n"
                 "/del Makita – stop watching a word\n"
                 "/discount 60 – minimum retoura discount in percent\n"
-                "/threshold 0.92 – jev score (0–1) for group posts without a watched word\n"
                 "/quiet 22 7 – no sound from 22:00 to 7:00; /quiet off\n"
                 "/check – check retoura now; /check 30 checks once from 30% off\n"
                 "/reset – forget which retoura deals were sent, so /check sends them again\n"
                 "/list – show the settings")
 
         def settings():
-            return "Words: %s\nRetoura: from %d%% off, every %d min\nGroups: a watched word or jev ≥ %.2f\nSilent: %s" % (
+            return "Words: %s\nRetoura: from %d%% off, every %d min\nGroups: posts with a watched word\nSilent: %s" % (
                 ", ".join(STATE["watch"]) or "none, so every retoura item counts",
-                STATE["min_discount"], EVERY // 60, STATE["threshold"],
+                STATE["min_discount"], EVERY // 60,
                 "%02d:00–%02d:00" % tuple(STATE["quiet"]) if STATE["quiet"] else "never")
 
         def command(text):
@@ -275,8 +207,6 @@ services:
                     STATE["watch"] = [w for w in STATE["watch"] if w not in words]
                 elif cmd == "/discount" and arg.strip().isdigit() and int(arg) <= 100:
                     STATE["min_discount"] = int(arg)
-                elif cmd == "/threshold" and re.fullmatch(r"0?\.\d+|0|1", arg.strip()):
-                    STATE["threshold"] = float(arg)
                 elif cmd == "/quiet" and (arg.strip() == "off" or re.fullmatch(r"\d{1,2} \d{1,2}", arg.strip())):
                     hours = [int(h) for h in arg.split()] if arg.strip() != "off" else []
                     if any(h > 23 for h in hours):
@@ -300,7 +230,6 @@ services:
 
         COMMANDS = [("add", "Watch words, e.g. /add bohrhammer, säge"), ("del", "Stop watching words"),
                     ("discount", "Minimum retoura discount, e.g. /discount 40"),
-                    ("threshold", "jev score for group posts, e.g. /threshold 0.92"),
                     ("quiet", "Silent hours, e.g. /quiet 22 7 or /quiet off"),
                     ("check", "Check retoura now, e.g. /check 30 for once from 30% off"),
                     ("reset", "Forget sent retoura deals so /check sends them again"), ("list", "Show the settings")]
@@ -333,24 +262,6 @@ services:
                     time.sleep(10)
 
         # ---------- telegram groups ----------
-        # "power tools (Bohrhammer, …)" -> name "power tools", description with the examples
-        CATEGORIES = {re.sub(r"\s*\(.*?\)", "", c).strip(): c.strip() for c in re.split(r",(?![^()]*\))| or (?![^()]*\))", TOPIC) if c.strip()}
-        CATEGORIES["none of these"] = "anything else, such as clothing for everyday use, household or beauty products"
-
-        def classify(text):
-            """jev (sibling service) reads the post once and answers both questions: P(useful) and the closest category."""
-            body = {"model": "jev-latest", "state": text, "questions": {
-                "useful": {"type": "noul", "instructions":
-                    "Would a tradesman on a construction site use the product in this German post at work? "
-                    "Examples: " + TOPIC + ". Everyday clothing, household, beauty, toys and electronics do not count."},
-                "category": {"type": "choice", "instructions": "Which kind of product does this post offer?",
-                             "criteria": CATEGORIES}}}
-            req = urllib.request.Request("http://jev:8017/v1/systemone", json.dumps(body).encode(),
-                                         {"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=60) as r:
-                a = json.load(r)["answers"]
-            return a["useful"]["noul"], a["category"]["choice"]
-
         async def on_message(ev):
             if ev.is_private:
                 return
@@ -367,15 +278,15 @@ services:
             # Tester groups often post "Interesse? PN" without a shop link, so posts without one count too; the alert links the post.
             if not msg.message:
                 return
-            # Deal channels repost the same deal; the repost costs no jev call and sends no second alert.
+            STATS["posts"] += 1
+            report()
+            # Deal channels repost the same deal; the repost sends no second alert.
             if seen_before(links, msg.message):
                 STATS["duplicates"] += 1
                 return
-            # A watched word is enough and goes out at once; jev judges the rest, one post at a time.
             why = next((w for w in STATE["watch"] if w in msg.message.lower()), None)
             if why:
-                return await deliver(chat, title, msg, links, why)
-            JEV_QUEUE.put_nowait((chat, title, msg, links))
+                await deliver(chat, title, msg, links, why)
 
         def link_key(url):
             """Amazon links by product number, so different link variants of one product match; others as written."""
@@ -384,7 +295,7 @@ services:
             return "asin:" + asin[1] if asin else u
 
         SEEN = {}  # ponytail: in memory, so a restart forgets the last 24 h of posts; persist it if reposts after restarts annoy
-        STATS = {"duplicates": 0, "jev": 0}
+        STATS = {"posts": 0, "duplicates": 0, "since": time.time()}
 
         def seen_before(links, text):
             now = time.time()
@@ -395,26 +306,11 @@ services:
             SEEN.update(dict.fromkeys(keys, now))
             return dup
 
-        JEV_QUEUE = asyncio.Queue()
-
-        async def jev_worker():
-            # One jev call at a time: a burst of posts waits here instead of loading the CPU in parallel.
-            last_report = time.time()
-            while True:
-                chat, title, msg, links = await JEV_QUEUE.get()
-                try:
-                    p, kind = await asyncio.to_thread(classify, msg.message)
-                    STATS["jev"] += 1
-                    if p >= STATE["threshold"]:
-                        await deliver(chat, title, msg, links, "jev %.2f · %s" % (p, kind))
-                except Exception as e:
-                    log("jev error: %r" % e)
-                if time.time() - last_report > 3600:
-                    rss = next((int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.startswith("VmRSS")), 0)
-                    log("tg: last hour %d post(s) judged by jev, %d repost(s) skipped, %d waiting, %d MB memory" % (
-                        STATS["jev"], STATS["duplicates"], JEV_QUEUE.qsize(), rss))
-                    STATS.update(jev=0, duplicates=0)
-                    last_report = time.time()
+        def report():
+            if time.time() - STATS["since"] > 3600:
+                rss = next((int(l.split()[1]) // 1024 for l in open("/proc/self/status") if l.startswith("VmRSS")), 0)
+                log("tg: last hour %d post(s), %d repost(s) skipped, %d MB memory" % (STATS["posts"], STATS["duplicates"], rss))
+                STATS.update(posts=0, duplicates=0, since=time.time())
 
         async def deliver(chat, title, msg, links, why):
             src = "https://t.me/%s/%d" % (chat.username, msg.id) if getattr(chat, "username", None) else "https://t.me/c/%d/%d" % (chat.id, msg.id)
@@ -526,7 +422,6 @@ services:
                 threading.Thread(target=bot_loop, daemon=True).start()
             if TG:
                 TG.add_event_handler(on_message, events.NewMessage(incoming=True))
-                asyncio.create_task(jev_worker())
                 await tg_start()
             await retoura_loop()
 
