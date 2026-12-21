@@ -33,7 +33,7 @@ environment:
     note: Request header overrides as comma-separated key:value pairs.
 category: media
 name: AIOStreams
-version: "2.38.1"
+version: "2.39.2"
 icon: https://cdn.jsdelivr.net/gh/selfhst/icons/png/aiostreams.png
 tagline: Combine, filter, and stream all your sources
 description: >-
@@ -60,5 +60,7 @@ defaultPassword: ""
 submitter: Sparkles
 submission: https://github.com/pstens/umbrel-custom-store
 releaseNotes: >-
-  Updates AIOStreams to v2.38.1, which fixes duplicate rows in pulled watch
-  state.
+  Updates AIOStreams to v2.39.2. Adds the qBittorrent service, an M3U addon,
+  .torrent lookups and uploads, an engine dashboard and a regrouped configure
+  page that replaces the classic layout. The stremio_nntp service is now called
+  nntp, and the Zyclops health proxy option is gone.
