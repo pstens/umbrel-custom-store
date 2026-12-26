@@ -33,7 +33,7 @@ environment:
     note: Request header overrides as comma-separated key:value pairs.
 category: media
 name: AIOStreams
-version: "2.39.2"
+version: "2.39.3"
 icon: https://cdn.jsdelivr.net/gh/selfhst/icons/png/aiostreams.png
 tagline: Combine, filter, and stream all your sources
 description: >-
@@ -60,7 +60,6 @@ defaultPassword: ""
 submitter: Sparkles
 submission: https://github.com/pstens/umbrel-custom-store
 releaseNotes: >-
-  Updates AIOStreams to v2.39.2. Adds the qBittorrent service, an M3U addon,
-  .torrent lookups and uploads, an engine dashboard and a regrouped configure
-  page that replaces the classic layout. The stremio_nntp service is now called
-  nntp, and the Zyclops health proxy option is gone.
+  Updates AIOStreams to v2.39.3. Adds the iOS and Apple TV apps, fixes several
+  Jellyfin playback and subtitle issues, stops ffprobe from taking the server
+  down when memory runs out, and speeds up stream filtering.
