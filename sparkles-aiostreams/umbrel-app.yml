@@ -33,7 +33,7 @@ environment:
     note: Request header overrides as comma-separated key:value pairs.
 category: media
 name: AIOStreams
-version: "2.39.3"
+version: "2.39.5"
 icon: https://cdn.jsdelivr.net/gh/selfhst/icons/png/aiostreams.png
 tagline: Combine, filter, and stream all your sources
 description: >-
@@ -60,6 +60,7 @@ defaultPassword: ""
 submitter: Sparkles
 submission: https://github.com/pstens/umbrel-custom-store
 releaseNotes: >-
-  Updates AIOStreams to v2.39.3. Adds the iOS and Apple TV apps, fixes several
-  Jellyfin playback and subtitle issues, stops ffprobe from taking the server
-  down when memory runs out, and speeds up stream filtering.
+  Updates AIOStreams to v2.39.5. Newznab addons now send the categories from
+  the API path, Jellyfin answers discovery broadcasts on the local network and
+  gets the episodes a file holds, streams that fail to parse are dropped, and
+  the formatter adds duplicates and video dimensions.

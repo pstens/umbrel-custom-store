@@ -7,7 +7,7 @@ services:
       APP_PORT: 3000
 
   aiostreams:
-    image: ghcr.io/viren070/aiostreams:v2.39.3@sha256:64e22915c03535155aae11b11f8b9cd9e2560d8278a3854f5ca639f0836cced5
+    image: ghcr.io/viren070/aiostreams:v2.39.5@sha256:124958a149298f4d7c4a3072947b782f18e50b74dcb73094d2c8d4d00b8f77cd
     restart: on-failure
     stop_grace_period: 1m
     environment:
